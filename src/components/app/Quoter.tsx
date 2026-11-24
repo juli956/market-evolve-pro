@@ -54,7 +54,11 @@ export function Quoter() {
     );
   }
 
-  const total = items.reduce((a, it) => a + it.price * it.qty, 0);
+  const [withIva, setWithIva] = useState(false);
+  const subtotal = items.reduce((a, it) => a + it.price * it.qty, 0);
+  const iva = withIva ? r2(subtotal * 0.21) : 0;
+  const total = subtotal + iva;
+  const totalProfit = items.reduce((a, it) => a + (it.price - costOf(it)) * it.qty, 0);
 
   async function download() {
     const valid = items.filter((it) => productMap.get(it.productId) && it.qty > 0);
@@ -89,9 +93,20 @@ export function Quoter() {
       styles: { fontSize: 10 },
     });
     const y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+    const sub = valid.reduce((a, it) => a + it.price * it.qty, 0);
+    const ivaPdf = withIva ? r2(sub * 0.21) : 0;
+    let yy = y;
+    if (withIva) {
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Subtotal: ${currency(sub)}`, w - 14, yy, { align: "right" });
+      yy += 7;
+      doc.text(`IVA 21%: ${currency(ivaPdf)}`, w - 14, yy, { align: "right" });
+      yy += 9;
+    }
     doc.setFontSize(14);
     doc.setFont("helvetica", "bold");
-    doc.text(`TOTAL: ${currency(valid.reduce((a, it) => a + it.price * it.qty, 0))}`, w - 14, y, { align: "right" });
+    doc.text(`TOTAL: ${currency(sub + ivaPdf)}`, w - 14, yy, { align: "right" });
     doc.save(`cotizacion_${(company || "cliente").replace(/\s+/g, "_")}_${date}.pdf`);
   }
 
@@ -167,6 +182,7 @@ export function Quoter() {
               <div className="flex items-end justify-between gap-2">
                 <div className="text-xs">
                   <div className="text-muted-foreground">Costo: {currency(cost)}</div>
+                  <div className="text-muted-foreground">Ganancia: {currency((it.price - cost) * it.qty)}</div>
                   <div className="font-semibold">{currency(it.price * it.qty)}</div>
                 </div>
                 <Button size="icon" variant="ghost" onClick={() => setItems((p) => p.filter((x) => x.key !== it.key))}>
@@ -177,13 +193,23 @@ export function Quoter() {
           );
         })}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          <div className="text-lg font-bold">TOTAL: {currency(total)}</div>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={withIva} onChange={(e) => setWithIva(e.target.checked)} className="h-4 w-4 accent-primary" />
+              Agregar IVA 21%
+            </label>
+            {withIva && (
+              <div className="text-sm text-muted-foreground">Subtotal: {currency(subtotal)} · IVA 21%: {currency(iva)}</div>
+            )}
+            <div className="text-lg font-bold">TOTAL: {currency(total)}</div>
+            <div className="text-sm text-muted-foreground">Ganancia total (interna): {currency(totalProfit)}</div>
+          </div>
           <Button onClick={download}>
             <FileDown className="h-4 w-4" /> Descargar cotización
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          El costo y el % de ganancia son solo internos: el PDF muestra únicamente precios finales. La cotización no registra ventas ni descuenta stock.
+          El costo, la ganancia y el % de ganancia son solo internos: el PDF muestra únicamente precios finales. La cotización no registra ventas ni descuenta stock.
         </p>
       </Card>
     </div>
