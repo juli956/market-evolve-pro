@@ -72,6 +72,8 @@ export function NewSale() {
   const consumeFinished = useStockStore((s) => s.consumeFinished);
 
   const [client, setClient] = useState("");
+  const [branchId, setBranchId] = useState("");
+  const selectedClient = clients.find((c) => c.name.trim().toLowerCase() === client.trim().toLowerCase());
   const [date, setDate] = useState(getLocalDateString());
   const [items, setItems] = useState<DraftItem[]>([]);
   const [shortages, setShortages] = useState<ShortageInfo[] | null>(null);
@@ -120,6 +122,7 @@ export function NewSale() {
 
   function clear() {
     setClient("");
+    setBranchId("");
     setDate(getLocalDateString());
     setItems([]);
   }
@@ -194,6 +197,7 @@ export function NewSale() {
     const c = client.trim();
     addSale({
       client: c,
+      ...(branchId && selectedClient?.branches?.some((b) => b.id === branchId) ? { branchId } : {}),
       date,
       items: finalItems,
       total: finalItems.reduce((a, i) => a + i.price * i.qty, 0),
@@ -297,7 +301,7 @@ export function NewSale() {
             <Label>Cliente</Label>
             <Input
               value={client}
-              onChange={(e) => setClient(e.target.value)}
+              onChange={(e) => { setClient(e.target.value); setBranchId(""); }}
               placeholder="Nombre del cliente"
               list="clients-datalist"
               autoComplete="off"
@@ -308,6 +312,17 @@ export function NewSale() {
               ))}
             </datalist>
           </div>
+
+          {!!selectedClient?.branches?.length && <div>
+            <Label>Sucursal (opcional)</Label>
+            <Select value={branchId || "none"} onValueChange={(v) => setBranchId(v === "none" ? "" : v)}>
+              <SelectTrigger aria-label="Sucursal de la venta"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sin sucursal</SelectItem>
+                {selectedClient.branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>}
 
           <div>
             <Label>Fecha</Label>

@@ -47,6 +47,7 @@ export interface SaleItem {
 export interface Sale {
   id: string;
   client: string;
+  branchId?: string;
   date: string; // YYYY-MM-DD
   items: SaleItem[];
   total: number;
@@ -64,7 +65,14 @@ export interface Contact {
   createdAt: string;
 }
 
-export type Client = Contact;
+export interface ClientBranch {
+  id: string;
+  name: string;
+}
+
+export interface Client extends Contact {
+  branches?: ClientBranch[];
+}
 export type Provider = Contact;
 
 export interface BackupPayload {

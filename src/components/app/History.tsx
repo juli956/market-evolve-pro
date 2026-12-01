@@ -46,6 +46,7 @@ type SortDir = "asc" | "desc";
 
 export function History() {
   const sales = useStore((s) => s.sales);
+  const clients = useStore((s) => s.clients);
   const products = useStore((s) => s.products);
   const deleteSale = useStore((s) => s.deleteSale);
   const updateSale = useStore((s) => s.updateSale);
@@ -232,6 +233,7 @@ export function History() {
                 <TableCell>{formatDate(s.date)}</TableCell>
                 <TableCell>
                   <strong>{s.client}</strong>
+                  {s.branchId && <div className="text-xs text-muted-foreground">{clients.find((c) => c.name.trim().toLowerCase() === s.client.trim().toLowerCase())?.branches?.find((b) => b.id === s.branchId)?.name ?? "Sucursal"}</div>}
                 </TableCell>
                 <TableCell>{s.items.length} productos</TableCell>
                 <TableCell>{currency(s.total)}</TableCell>
@@ -409,6 +411,7 @@ function EditSaleDialog({
   onSave: (next: Omit<Sale, "id">) => void;
 }) {
   const products = useStore((s) => s.products);
+  const clients = useStore((s) => s.clients);
 
   const [client, setClient] = useState(sale?.client ?? "");
   const [date, setDate] = useState(sale?.date ?? "");
@@ -446,6 +449,7 @@ function EditSaleDialog({
     }));
     onSave({
       client: client.trim(),
+      ...(sale?.branchId && clients.find((c) => c.name.trim().toLowerCase() === client.trim().toLowerCase())?.branches?.some((b) => b.id === sale.branchId) ? { branchId: sale.branchId } : {}),
       date,
       items: finalItems,
       total: finalItems.reduce((a, i) => a + i.price * i.qty, 0),

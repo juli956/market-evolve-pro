@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       clients: {
         Row: {
+          branches: NonNullable<Json>
           created_at: string
           email: string | null
           id: string
@@ -25,7 +26,9 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
+          branches?: NonNullable<Json>
           created_at?: string
           email?: string | null
           id?: string
@@ -36,6 +39,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          branches?: NonNullable<Json>
           created_at?: string
           email?: string | null
           id?: string
@@ -52,7 +56,7 @@ export type Database = {
           control_stock: boolean
           cost: number
           created_at: string
-          history: Json
+          history: NonNullable<Json>
           id: string
           name: string
           production_config: Json | null
@@ -62,11 +66,12 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           control_stock?: boolean
           cost?: number
           created_at?: string
-          history?: Json
+          history?: NonNullable<Json>
           id?: string
           name: string
           production_config?: Json | null
@@ -80,7 +85,7 @@ export type Database = {
           control_stock?: boolean
           cost?: number
           created_at?: string
-          history?: Json
+          history?: NonNullable<Json>
           id?: string
           name?: string
           production_config?: Json | null
@@ -103,6 +108,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -127,11 +133,12 @@ export type Database = {
       }
       sales: {
         Row: {
+          branch_id: string | null
           client: string | null
           created_at: string
           date: string
           id: string
-          items: Json
+          items: NonNullable<Json>
           notes: string | null
           payment_method: string | null
           profit: number
@@ -139,12 +146,14 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
+          branch_id?: string | null
           client?: string | null
           created_at?: string
           date: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           notes?: string | null
           payment_method?: string | null
           profit?: number
@@ -153,11 +162,12 @@ export type Database = {
           user_id: string
         }
         Update: {
+          branch_id?: string | null
           client?: string | null
           created_at?: string
           date?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           notes?: string | null
           payment_method?: string | null
           profit?: number
@@ -170,19 +180,20 @@ export type Database = {
       stock_state: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }

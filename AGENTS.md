@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Store optional branches on their owning client and reference stable branch UUIDs from sales; this preserves existing client access rules and keeps each branch's purchase history independent.
+- Reuse the shared purchase-frequency calculation for branch-filtered sales; unassigned historical sales must never be guessed into a branch.

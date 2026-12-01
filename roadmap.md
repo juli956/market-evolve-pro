@@ -1,0 +1,4 @@
+- [x] Sucursales opcionales guardadas con cada cliente y sincronizadas.
+- [x] Asociar ventas nuevas y existentes a una sucursal opcional.
+- [x] Seguimiento y filtros de compras independientes por sucursal.
+- [x] Verificar separación de historiales y funcionamiento en pantalla.

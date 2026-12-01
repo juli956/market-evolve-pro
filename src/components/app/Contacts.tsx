@@ -39,6 +39,8 @@ import {
   type ClientThresholds,
 } from "@/lib/client-frequency";
 import { toast } from "sonner";
+import { clientSales, purchaseGroups } from "@/lib/client-branches";
+import { ClientBranches } from "./ClientBranches";
 
 const THRESH_KEY = "gestor-ventas:client-thresholds:v1";
 
@@ -147,9 +149,16 @@ export function Contacts({ kind }: Props) {
     return acc;
   }, [kind, items, sales, thresholds, now]);
 
+  const branchGroups = useMemo(() => {
+    return new Map(kind === "client" ? store.clients.map((c) => [c.id, purchaseGroups(c, sales, thresholds, now)]) : []);
+  }, [kind, store.clients, sales, thresholds, now]);
+
+  const matchesFilter = (status: ClientStats["status"]) => filter === "all" ||
+    (filter === "new" ? status === "new" || status === "no-sales" : status === filter);
+
   const statusCounts = useMemo(() => {
     const acc: Record<ClientFilter, number> = {
-      all: items.length,
+      all: kind === "client" ? [...branchGroups.values()].reduce((n, groups) => n + groups.length, 0) : items.length,
       active: 0,
       upcoming: 0,
       delayed: 0,
@@ -158,13 +167,14 @@ export function Contacts({ kind }: Props) {
     };
     if (kind !== "client") return acc;
     items.forEach((c) => {
-      const s = clientStats[c.id]?.status;
-      if (!s) return;
-      if (s === "no-sales" || s === "new") acc.new += 1;
-      else acc[s] += 1;
+      (branchGroups.get(c.id) ?? []).forEach(({ stats }) => {
+        const s = stats.status;
+        if (s === "no-sales" || s === "new") acc.new += 1;
+        else acc[s] += 1;
+      });
     });
     return acc;
-  }, [kind, items, clientStats]);
+  }, [kind, items, branchGroups]);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -173,19 +183,22 @@ export function Contacts({ kind }: Props) {
         !term ||
         c.name.toLowerCase().includes(term) ||
         (c.email ?? "").toLowerCase().includes(term) ||
-        (c.phone ?? "").toLowerCase().includes(term),
+        (c.phone ?? "").toLowerCase().includes(term) ||
+        (kind === "client" && (c as Client).branches?.some((b) => b.name.toLowerCase().includes(term))),
     );
     if (kind === "client") {
       if (filter !== "all") {
         list = list.filter((c) => {
-          const s = clientStats[c.id]?.status;
-          if (filter === "new") return s === "new" || s === "no-sales";
-          return s === filter;
+          return (branchGroups.get(c.id) ?? []).some(({ stats }) => matchesFilter(stats.status));
         });
       }
       list = [...list].sort((a, b) => {
-        const sa = clientStats[a.id];
-        const sb = clientStats[b.id];
+        const selectStats = (id: string) => (branchGroups.get(id) ?? []).filter(({ stats }) => matchesFilter(stats.status))
+          .map(({ stats }) => stats).sort((x, y) => sortBy === "freq" ? (x.frequency ?? Infinity) - (y.frequency ?? Infinity)
+            : sortBy === "last" ? (y.lastDate ?? "").localeCompare(x.lastDate ?? "")
+            : sortBy === "delay" ? y.daysDelayed - x.daysDelayed : (y.daysSince ?? -1) - (x.daysSince ?? -1))[0];
+        const sa = selectStats(a.id);
+        const sb = selectStats(b.id);
         switch (sortBy) {
           case "last":
             return (sb?.lastDate ?? "").localeCompare(sa?.lastDate ?? "");
@@ -206,7 +219,7 @@ export function Contacts({ kind }: Props) {
       list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     }
     return list;
-  }, [items, q, kind, filter, sortBy, clientStats]);
+  }, [items, q, kind, filter, sortBy, branchGroups]);
 
   const label = kind === "client" ? "cliente" : "proveedor";
   const labelPlural = kind === "client" ? "Clientes" : "Proveedores";
@@ -313,7 +326,7 @@ export function Contacts({ kind }: Props) {
                   <div>
                     <div className="flex items-center gap-2 font-semibold">
                       <span>{c.name}</span>
-                      {cst && statusInfo && (
+                      {cst && statusInfo && !(c as Client).branches?.length && (
                         <span
                           title={cst.reason}
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusInfo.className}`}
@@ -359,6 +372,14 @@ export function Contacts({ kind }: Props) {
                   <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{c.notes}</p>
                 )}
 
+                {kind === "client" && !!(c as Client).branches?.length && <div className="mt-3 space-y-2 border-t pt-2">
+                  {(branchGroups.get(c.id) ?? []).filter(({ stats }) => matchesFilter(stats.status)).map((group) => <div key={group.id} className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                    <span className="break-words font-medium">{group.name}</span>
+                    <span title={group.stats.reason} className={`rounded border px-2 py-0.5 ${STATUS_INFO[group.stats.status].className}`}>{STATUS_INFO[group.stats.status].label(group.stats)}</span>
+                    <span className="w-full text-muted-foreground">Última: {formatDate(group.stats.lastDate ?? undefined)} · Próxima: {formatDate(group.stats.nextDate ?? undefined)}</span>
+                  </div>)}
+                </div>}
+
                 {kind === "client" && st && (
                   <div className="mt-3 flex items-center justify-between rounded bg-muted/60 px-3 py-2 text-xs">
                     <span>
@@ -399,7 +420,8 @@ export function Contacts({ kind }: Props) {
       />
 
       <ContactDetailDialog
-        contact={viewing}
+        key={viewing?.id ?? "closed"}
+        contact={items.find((c) => c.id === viewing?.id) ?? null}
         kind={kind}
         sales={sales}
         products={products}
@@ -569,12 +591,15 @@ function ContactDetailDialog({
   onOpenChange: (o: boolean) => void;
   onEdit: (c: Client | Provider) => void;
 }) {
+  const [scope, setScope] = useState("all");
+  const updateSale = useStore((s) => s.updateSale);
+  const branches = kind === "client" ? (contact as Client | null)?.branches ?? [] : [];
+  const scopedSales = useMemo(() => contact ? clientSales(sales, contact.name, scope === "all" ? undefined : scope === "none" ? "" : scope) : [], [contact, sales, scope]);
   const data = useMemo(() => {
     if (!contact) return null;
     const key = contact.name.trim().toLowerCase();
     if (kind === "client") {
-      const mySales = sales
-        .filter((s) => (s.client || "").trim().toLowerCase() === key)
+      const mySales = [...scopedSales]
         .sort((a, b) => (a.date < b.date ? 1 : -1));
       const total = mySales.reduce((a, s) => a + s.total, 0);
       const profit = mySales.reduce((a, s) => a + s.profit, 0);
@@ -599,19 +624,19 @@ function ContactDetailDialog({
       const totalCostValue = myProducts.reduce((a, p) => a + (p.stock ?? 0) * p.cost, 0);
       return { kind: "provider" as const, products: myProducts, totalStock, totalCostValue };
     }
-  }, [contact, kind, sales, products]);
+  }, [contact, kind, scopedSales, products]);
 
   const freqStats = useMemo(
     () =>
-      contact && kind === "client"
-        ? computeClientStats(sales, contact.name, thresholds)
+      contact && kind === "client" && !(scope === "all" && branches.length)
+        ? computeClientStats(scopedSales, contact.name, thresholds)
         : null,
-    [contact, kind, sales, thresholds],
+    [contact, kind, scopedSales, thresholds, scope, branches.length],
   );
 
   return (
     <Dialog open={!!contact} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {kind === "client" ? "👤" : "🏭"} {contact?.name}
@@ -632,6 +657,15 @@ function ContactDetailDialog({
 
             {data.kind === "client" ? (
               <>
+                <ClientBranches client={contact as Client} />
+                {branches.length > 0 && <Select value={scope} onValueChange={setScope}>
+                  <SelectTrigger aria-label="Ver compras de sucursal"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas las ventas del cliente</SelectItem>
+                    <SelectItem value="none">Sin sucursal</SelectItem>
+                    {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>}
                 <div className="grid grid-cols-3 gap-2 rounded-md bg-muted/60 p-3 text-center text-sm">
                   <div>
                     <div className="text-xs text-muted-foreground">Ventas</div>
@@ -712,7 +746,7 @@ function ContactDetailDialog({
                 )}
 
                 {freqStats && freqStats.count > 0 && (
-                  <WhatsappMessage clientName={contact.name} stats={freqStats} />
+                  <WhatsappMessage clientName={`${contact.name}${branches.find((b) => b.id === scope) ? ` · ${branches.find((b) => b.id === scope)?.name}` : ""}`} stats={freqStats} />
                 )}
 
                 <div>
@@ -725,6 +759,7 @@ function ContactDetailDialog({
                         <thead className="sticky top-0 bg-muted/80">
                           <tr className="text-left">
                             <th className="px-2 py-1.5">Fecha</th>
+                            {branches.length > 0 && <th className="px-2 py-1.5">Sucursal</th>}
                             <th className="px-2 py-1.5">Items</th>
                             <th className="px-2 py-1.5 text-right">Total</th>
                             <th className="px-2 py-1.5 text-right">Ganancia</th>
@@ -734,6 +769,14 @@ function ContactDetailDialog({
                           {data.sales.map((s) => (
                             <tr key={s.id} className="border-t">
                               <td className="px-2 py-1.5">{formatDate(s.date)}</td>
+                              {branches.length > 0 && <td className="px-2 py-1.5">
+                                <Select value={s.branchId ?? "none"} onValueChange={(v) => updateSale(s.id, { ...s, branchId: v === "none" ? undefined : v })}>
+                                  <SelectTrigger className="min-w-32 text-xs" aria-label={`Sucursal de venta ${s.date}`}><SelectValue /></SelectTrigger>
+                                  <SelectContent><SelectItem value="none">Sin sucursal</SelectItem>
+                                    {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                                  </SelectContent>
+                                </Select>
+                              </td>}
                               <td className="px-2 py-1.5">{s.items.length}</td>
                               <td className="px-2 py-1.5 text-right">{currency(s.total)}</td>
                               <td className="px-2 py-1.5 text-right text-success">

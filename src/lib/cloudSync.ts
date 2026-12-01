@@ -42,6 +42,7 @@ type ProductRow = {
 type SaleRow = {
   id: string;
   client: string | null;
+  branch_id?: string | null;
   date: string;
   items: unknown;
   total: number;
@@ -85,6 +86,7 @@ function rowToSale(r: SaleRow): Sale {
   return {
     id: r.id,
     client: r.client ?? "",
+    ...(r.branch_id ? { branchId: r.branch_id } : {}),
     date: r.date,
     items: (Array.isArray(r.items) ? r.items : []) as Sale["items"],
     total: Number(r.total),
@@ -99,6 +101,7 @@ function saleToRow(s: Sale) {
     id: s.id,
     user_id: currentUserId!,
     client: s.client || null,
+    branch_id: s.branchId ?? null,
     date: s.date,
     items: s.items,
     total: s.total,
@@ -119,6 +122,7 @@ function ensureUuid(id: string): string {
 
 type ContactRow = {
   id: string;
+  branches?: unknown;
   name: string;
   phone: string | null;
   email: string | null;
@@ -133,6 +137,8 @@ function rowToContact(r: ContactRow): Client {
     email: r.email ?? undefined,
     notes: r.notes ?? undefined,
     createdAt: r.created_at,
+    ...(Array.isArray(r.branches) ? { branches: r.branches.filter((b): b is { id: string; name: string } =>
+      typeof b === "object" && b !== null && typeof b.id === "string" && typeof b.name === "string") } : {}),
   };
 }
 function contactToRow(c: Client) {
@@ -256,7 +262,7 @@ export function deleteSaleRemote(id: string) {
 
 export function pushClient(c: Client) {
   if (!currentUserId || applyingRemote) return;
-  supabase.from("clients").upsert(contactToRow(c) as never).then(({ error }) => {
+  supabase.from("clients").upsert({ ...contactToRow(c), branches: c.branches ?? [] } as never).then(({ error }) => {
     if (error) toast.error("Error al guardar cliente: " + error.message);
   });
 }

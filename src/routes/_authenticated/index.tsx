@@ -34,6 +34,10 @@ export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: "Gestor de Ventas Pro" },
+      { property: "og:title", content: "Gestor de Ventas Pro" },
+      { property: "og:description", content: "Controlá ventas, stock y seguimiento de clientes y sucursales en tu negocio." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         name: "description",
         content:
